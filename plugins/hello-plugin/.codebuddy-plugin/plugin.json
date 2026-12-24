@@ -1,0 +1,13 @@
+{
+  "name": "hello-plugin",
+  "version": "0.1.0",
+  "description": "示例插件模板：包含技能、斜杠命令、规则，可作为新建插件的起点",
+  "author": {
+    "name": "BornThisWay"
+  },
+  "license": "MIT",
+  "keywords": ["template", "demo"],
+  "commands": "./commands",
+  "skills": "./skills",
+  "rules": "./rules"
+}

@@ -1,0 +1,6 @@
+.plugins-cache.json
+.DS_Store
+node_modules/
+.codebuddy/
+__pycache__/
+*.pyc

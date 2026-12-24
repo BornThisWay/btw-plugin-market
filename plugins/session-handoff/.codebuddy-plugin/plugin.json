@@ -1,0 +1,12 @@
+{
+  "name": "session-handoff",
+  "version": "0.1.0",
+  "description": "跨会话任务交接：通过任务文档 task.md 沉淀任务进展，临近上下文压缩前主动提醒收尾，支持新窗口或同窗口新建对话后无损接续",
+  "author": {
+    "name": "BornThisWay"
+  },
+  "license": "MIT",
+  "keywords": ["session", "handoff", "context", "task", "hooks"],
+  "skills": "./skills",
+  "hooks": "./hooks/hooks.json"
+}

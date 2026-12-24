@@ -1,0 +1,22 @@
+{
+  "name": "btw-plugin-market",
+  "description": "面向 CodeBuddy 插件市场适配的插件集合",
+  "version": "0.1.0",
+  "owner": {
+    "name": "BornThisWay"
+  },
+  "plugins": [
+    {
+      "name": "hello-plugin",
+      "source": "./plugins/hello-plugin",
+      "description": "示例插件模板：包含技能、斜杠命令、规则，可作为新建插件的起点",
+      "version": "0.1.0"
+    },
+    {
+      "name": "session-handoff",
+      "source": "./plugins/session-handoff",
+      "description": "跨会话任务交接：/start-task 与 /end-task 沉淀任务文档，临近上下文压缩前由 hooks 主动提醒收尾",
+      "version": "0.1.0"
+    }
+  ]
+}
