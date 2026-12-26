@@ -3,13 +3,7 @@ import json
 import os
 import re
 import time
-
-
-import json
-import os
-import re
-import sys
-import time
+import uuid
 
 HOME = os.path.expanduser("~")
 BASE_DIR = os.path.join(HOME, ".codebuddy", "session-handoff")
@@ -17,6 +11,7 @@ STATE_DIR = os.path.join(BASE_DIR, "state")
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 CALIBRATION_PATH = os.path.join(BASE_DIR, "calibration.json")
 MODEL_CACHE_PATH = os.path.join(BASE_DIR, "model_cache.json")
+DEBUG_LOG_PATH = os.path.join(BASE_DIR, "debug.log")
 LOCAL_STORAGE_DIR = os.path.join(HOME, ".codebuddy", "local_storage")
 
 DEFAULTS = {
@@ -24,18 +19,30 @@ DEFAULTS = {
     "warn_buffer_ratio": 0.85,
     "default_compact_ratio": 0.5,
     "context_window_overrides": {},
+    "default_context_window": None,
 }
 
 STATE_TTL_SECONDS = 7 * 24 * 3600
 MODEL_CACHE_TTL_SECONDS = 24 * 3600
 MAX_USER_TEXTS = 80
 COMMAND_RE = re.compile(r"^\s*/(start-task|end-task)\b(.*)", re.S)
-AT_COMMAND_RE = re.compile(r"@command://(start-task|end-task)\b(.*)", re.S)
+AT_COMMAND_RE = re.compile(r"^\s*@command://(start-task|end-task)\b(.*)", re.S)
 
 
 # ---------------------------------------------------------------------------
 # JSON / state helpers
 # ---------------------------------------------------------------------------
+
+def debug_log(message):
+    if not os.environ.get("CODEBUDDY_SESSION_HANDOFF_DEBUG"):
+        return
+    try:
+        os.makedirs(BASE_DIR, exist_ok=True)
+        with open(DEBUG_LOG_PATH, "a", encoding="utf-8") as handle:
+            handle.write("[%d] %s\n" % (int(time.time()), message))
+    except OSError:
+        pass
+
 
 def load_json(path, default):
     try:
@@ -48,12 +55,23 @@ def load_json(path, default):
 def save_json(path, data):
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
+        tmp = "%s.%d.%s.tmp" % (path, os.getpid(), uuid.uuid4().hex[:8])
         with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(data, handle, ensure_ascii=False, indent=2)
         os.replace(tmp, path)
     except Exception:
         pass
+
+
+def _positive_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def _safe_int(value, default=0):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def load_config():
@@ -65,13 +83,15 @@ def load_config():
         cfg["disabled"] = raw["disabled"]
     for key in ("warn_buffer_ratio", "default_compact_ratio"):
         value = raw.get(key)
-        if isinstance(value, (int, float)) and 0 < float(value) <= 1:
+        if _positive_number(value) and float(value) <= 1:
             cfg[key] = float(value)
+    default_window = raw.get("default_context_window")
+    if _positive_number(default_window):
+        cfg["default_context_window"] = int(default_window)
     overrides = raw.get("context_window_overrides")
     if isinstance(overrides, dict):
         cfg["context_window_overrides"] = {
-            str(k): v for k, v in overrides.items()
-            if isinstance(v, (int, float)) and v > 0
+            str(k): int(v) for k, v in overrides.items() if _positive_number(v)
         }
     return cfg
 
@@ -88,10 +108,10 @@ def load_state(session_id):
     return {
         "warned": bool(data.get("warned")),
         "compacted_pending": bool(data.get("compacted_pending")),
-        "max_seen_tokens": int(data.get("max_seen_tokens") or 0),
+        "max_seen_tokens": _safe_int(data.get("max_seen_tokens"), 0),
         "task_session_active": bool(data.get("task_session_active")),
         "task_doc": data.get("task_doc") if isinstance(data.get("task_doc"), str) else "",
-        "updated_at": data.get("updated_at") or 0,
+        "updated_at": _safe_int(data.get("updated_at"), 0),
     }
 
 

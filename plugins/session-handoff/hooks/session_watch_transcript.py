@@ -135,8 +135,14 @@ def _read_jsonl_transcript(path, result):
             handle.seek(size - read_size)
         raw = handle.read().decode("utf-8", errors="ignore")
     lines = raw.splitlines()
-    if size > read_size and lines:
-        lines = lines[1:]
+    if size > read_size:
+        if len(lines) > 1:
+            lines = lines[1:]
+        else:
+            # Single oversized line: read the whole file instead of a broken tail.
+            with open(path, "rb") as handle:
+                raw = handle.read().decode("utf-8", errors="ignore")
+            lines = raw.splitlines()
     entries = []
     for line in lines[-400:]:
         line = line.strip()
@@ -184,7 +190,7 @@ def find_task_command(user_texts):
         query = _extract_user_query(text).strip()
         if not query:
             continue
-        match = COMMAND_RE.match(query) or AT_COMMAND_RE.search(query)
+        match = COMMAND_RE.match(query) or AT_COMMAND_RE.match(query)
         if match:
             return match.group(1), (match.group(2) or "").strip()
     return None, ""

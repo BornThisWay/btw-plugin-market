@@ -1,0 +1,34 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate JSON manifests
+        run: |
+          python3 - <<'PY'
+          import glob
+          import json
+          paths = (
+              glob.glob('.codebuddy-plugin/*.json')
+              + glob.glob('plugins/**/.codebuddy-plugin/*.json', recursive=True)
+              + glob.glob('plugins/**/hooks/*.json', recursive=True)
+          )
+          assert paths, 'no JSON manifests found'
+          for path in sorted(paths):
+              with open(path, encoding='utf-8') as handle:
+                  json.load(handle)
+              print('OK', path)
+          PY
+      - name: Compile hooks
+        run: python3 -m py_compile plugins/session-handoff/hooks/*.py
+      - name: Run tests
+        run: python3 -m unittest discover -s tests -v

@@ -28,8 +28,15 @@
 /plugin install hello-plugin@btw-plugin-market
 ```
 
+```bash
+# 也可用 CLI 命令（适合脚本 / CI，团队共享可加 --scope project）
+codebuddy plugin marketplace add BornThisWay/btw-plugin-market
+codebuddy plugin install session-handoff@btw-plugin-market --scope project
+```
+
 > 修改插件内容后，本地市场不会自动同步，执行 `/plugin marketplace update btw-plugin-market`，
-> 或卸载重装插件（`/plugin uninstall` → `/plugin install`）才会生效。
+> 或卸载重装插件（`/plugin uninstall` → `/plugin install`）才会生效；发布变更时须在
+> `.codebuddy-plugin/marketplace.json` 中 bump 对应插件的 `version`，版本化缓存以声明版本判断是否需要更新。
 
 ### 本地目录调试
 
@@ -71,12 +78,12 @@ Docs/2026-12-24-<任务名>/
 
 #### 上下文提醒 hooks
 
-- `hooks/hooks.json` 注册 `Stop` 与 `PreCompact`，由 `hooks/session_watch.py`（Python3 标准库）处理。
-- 准确度：读取会话 transcript 中 CodeBuddy 判断压缩所用的 `lastTokens`，对照模型上下文上限（本地模型缓存 / 配置覆盖）与压缩阈值；默认在压缩阈值的 85%（如 deepseek 阈值 0.5 → 约 42.5% 窗口）由 Agent 主动提醒。
+- `hooks/hooks.json` 注册 `Stop` 与 `PreCompact`，由 `hooks/session_watch.py`（Python3 标准库）处理；`Stop` 提醒按 CodeBuddy Hooks 规范以退出码 2 注入反馈。
+- 准确度：读取会话 transcript 中 CodeBuddy 判断压缩所用的 `lastTokens`，对照模型上下文上限（本地模型缓存 / 配置覆盖）与压缩阈值；默认在压缩阈值的 85%（如 deepseek 阈值 0.5 → 约 42.5% 窗口）由 Agent 主动提醒。模型上限默认从 `~/.codebuddy/local_storage/entry_*.info` 的 IDE 内部缓存探测（仅提取模型 ID 与 `maxInputTokens`，不上传数据），探测不到时回退到缓存中的 `default` 条目或 `default_context_window` 配置；该探测依赖 IDE 内部格式，版本升级后可能失效，必要时用 `context_window_overrides` 显式指定。
 - `PreCompact` 会记录实测压缩阈值比例做校准，并在压缩时注入 customInstructions 保留任务文档路径与关键信息。
 - 仅在调用过 `/start-task` / `/end-task` 或工程存在 `Docs/*/task.md` 时生效。
-- 可选配置 `~/.codebuddy/session-handoff/config.json`：`disabled`、`warn_buffer_ratio`（默认 0.85）、`default_compact_ratio`（默认 0.5）、`context_window_overrides`（按模型覆盖 `maxInputTokens`）；运行状态保存在 `~/.codebuddy/session-handoff/`。
-- 生效方式：插件安装/更新后需 `/plugin marketplace update btw-plugin-market` 或卸载重装插件。
+- 可选配置 `~/.codebuddy/session-handoff/config.json`：`disabled`、`warn_buffer_ratio`（默认 0.85）、`default_compact_ratio`（默认 0.5）、`context_window_overrides`（按模型覆盖 `maxInputTokens`）、`default_context_window`（未识别模型时的兜底窗口）；运行状态保存在 `~/.codebuddy/session-handoff/`。设置环境变量 `CODEBUDDY_SESSION_HANDOFF_DEBUG=1` 可将异常写入同目录 `debug.log`。
+- 生效方式：插件安装/更新后需 `/plugin marketplace update btw-plugin-market` 或卸载重装插件。Windows 下 hooks 在 Git Bash 中执行，需保证 `python3` 可用。
 
 ### hello-plugin（示例插件模板）
 
@@ -110,13 +117,15 @@ btw-plugin-market/
 │       ├── skills/{start-task,end-task}/SKILL.md
 │       ├── hooks/{hooks.json,session_watch.py,session_watch_*.py}
 │       └── assets/task-doc-template.md
+├── tests/test_session_watch.py        # hooks 与清单一致性测试
+├── .github/workflows/validate.yml     # JSON、py_compile、单测 CI
 └── README.md
 ```
 
 ### 新建一个插件
 
 1. `mkdir -p plugins/<plugin-name>/.codebuddy-plugin`
-2. 写 `plugins/<plugin-name>/.codebuddy-plugin/plugin.json`（`name`、`description` 必填）
+2. 写 `plugins/<plugin-name>/.codebuddy-plugin/plugin.json`（`name` 必填；`version` 只在市场条目中声明，避免两处版本漂移）
 3. 按需创建 `skills/`、`commands/`、`agents/`、`rules/`、`hooks/hooks.json`、`.mcp.json`、`.lsp.json`
 4. 在 `.codebuddy-plugin/marketplace.json` 的 `plugins` 数组里追加一条：
 
@@ -135,7 +144,7 @@ btw-plugin-market/
 
 | 组件 | 位置 | 格式要点 |
 |------|------|----------|
-| Skill | `skills/<name>/SKILL.md` | frontmatter：`name`(可省)、`description`(必填，写清何时触发)、`allowed-tools` |
+| Skill | `skills/<name>/SKILL.md` | frontmatter：`name`(可省)、`description`(可选但建议写清何时触发)、`allowed-tools`、`disable-model-invocation: true`(禁止模型自动触发，仅 `/name` 手动调用)、`user-invocable` |
 | Command | `commands/<name>.md` | frontmatter：`description`、`allowed-tools`、`argument-hint`；子目录 `a/b.md` → `/a:b` |
 | Agent | `agents/<name>.md` | frontmatter：`description`、`tools`、`model`、`color` |
 | Rule | `rules/**/*.md` | frontmatter：`alwaysApply`(默认 true)、`paths`(glob)、`enabled` |
@@ -146,6 +155,8 @@ btw-plugin-market/
 ### 注意事项
 
 - 市场 `name` 用 kebab-case，无空格；插件 `name` 同理，且需与目录一致便于维护
+- 插件版本只在 `.codebuddy-plugin/marketplace.json` 的条目中声明，改代码发布时同步 bump 版本；`plugin.json` 与条目同时设 `version` 时以 `plugin.json` 为准，容易漏改
+- `rules/` 目录由插件根自动递归发现，不需要在 `plugin.json` 中声明 `rules` 字段
 - 插件条目默认 `strict: true`，即必须存在 `.codebuddy-plugin/plugin.json`；设 `"strict": false` 可省掉该文件、直接用市场条目当清单
 - 插件安装后会复制到 `~/.codebuddy/plugins/`，因此不要在插件里依赖市场目录的相对路径，统一用 `${CODEBUDDY_PLUGIN_ROOT}`
 - 若要让团队自动安装，在 `.codebuddy/settings.json` 里配 `extraKnownMarketplaces` + `enabledPlugins`

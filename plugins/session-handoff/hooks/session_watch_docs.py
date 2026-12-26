@@ -170,34 +170,56 @@ def _scan_local_storage_models(model):
     return result
 
 
+def _match_key(value, mapping):
+    """Exact match first, then the longest case-insensitive substring key."""
+    value = str(value or "").strip()
+    if not value or not isinstance(mapping, dict):
+        return None
+    if value in mapping:
+        return value
+    lowered = value.lower()
+    best = None
+    for key in mapping:
+        if isinstance(key, str) and key.lower() in lowered:
+            if best is None or len(key) > len(best):
+                best = key
+    return best
+
+
 def get_model_limit(model, config):
     model = str(model or "").strip()
-    if not model:
-        return None
     overrides = config.get("context_window_overrides") or {}
-    if isinstance(overrides, dict):
-        value = overrides.get(model)
+    key = _match_key(model, overrides)
+    if key is not None:
+        value = overrides[key]
         if isinstance(value, (int, float)) and value > 0:
             return int(value)
-        for key, val in overrides.items():
-            if (isinstance(key, str) and key.lower() in model.lower()
-                    and isinstance(val, (int, float)) and val > 0):
-                return int(val)
     cache = load_json(MODEL_CACHE_PATH, {})
     models = cache.get("models") if isinstance(cache, dict) else None
     updated_at = cache.get("updated_at") if isinstance(cache, dict) else 0
-    if (isinstance(models, dict) and isinstance(models.get(model), (int, float))
-            and models[model] > 0 and time.time() - float(updated_at or 0) < MODEL_CACHE_TTL_SECONDS):
-        return int(models[model])
-    scanned = _scan_local_storage_models(model)
-    if scanned:
-        merged = dict(models) if isinstance(models, dict) else {}
-        merged.update(scanned)
-        save_json(MODEL_CACHE_PATH, {"models": merged, "updated_at": int(time.time())})
-        if model in scanned and scanned[model] > 0:
-            return int(scanned[model])
-    if isinstance(models, dict) and isinstance(models.get(model), (int, float)) and models[model] > 0:
-        return int(models[model])
+    if not isinstance(updated_at, (int, float)):
+        updated_at = 0
+    fresh = time.time() - updated_at < MODEL_CACHE_TTL_SECONDS
+    if model:
+        if (fresh and isinstance(models, dict) and isinstance(models.get(model), (int, float))
+                and models[model] > 0):
+            return int(models[model])
+        if not fresh:
+            scanned = _scan_local_storage_models(model)
+            if scanned:
+                merged = dict(models) if isinstance(models, dict) else {}
+                merged.update(scanned)
+                save_json(MODEL_CACHE_PATH, {"models": merged, "updated_at": int(time.time())})
+                models = merged
+        if (isinstance(models, dict) and isinstance(models.get(model), (int, float))
+                and models[model] > 0):
+            return int(models[model])
+    default_window = config.get("default_context_window")
+    if isinstance(default_window, (int, float)) and default_window > 0:
+        return int(default_window)
+    if (isinstance(models, dict) and isinstance(models.get("default"), (int, float))
+            and models["default"] > 0):
+        return int(models["default"])
     return None
 
 
@@ -219,12 +241,9 @@ def save_calibration_ratio(model, ratio):
 def get_compact_ratio(model, config):
     models = load_calibration()
     model = str(model or "").strip()
-    if model:
-        value = models.get(model)
+    key = _match_key(model, models)
+    if key is not None:
+        value = models[key]
         if isinstance(value, (int, float)) and 0 < value <= 1:
             return float(value)
-        for key, val in models.items():
-            if (isinstance(key, str) and key.lower() in model.lower()
-                    and isinstance(val, (int, float)) and 0 < val <= 1):
-                return float(val)
     return float(config.get("default_compact_ratio") or 0.5)

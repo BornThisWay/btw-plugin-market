@@ -10,8 +10,9 @@ Reads one hook payload from stdin and dispatches by ``hook_event_name``:
 - ``PreCompact``: calibrates the real compaction threshold ratio per model and
   emits custom instructions so the compacted summary keeps task-handoff facts.
 
-Constraints: Python 3 standard library only, never block or fail the session
-(always exit 0), stdout is empty unless a hook output is intended.
+Constraints: Python 3 standard library only, never crash the session. Stop
+reminders exit with code 2 and a ``stopReason`` JSON payload so CodeBuddy
+injects the feedback into the next model turn; all other paths exit 0.
 """
 
 import json
@@ -20,6 +21,7 @@ import sys
 import time
 
 from session_watch_common import (
+    debug_log,
     load_config,
     load_state,
     prune_states,
@@ -92,6 +94,7 @@ def emit_stop_reminder(message):
     sys.stdout.write(json.dumps(
         {"continue": False, "stopReason": message}, ensure_ascii=False))
     sys.stdout.flush()
+    return 2
 
 
 def _apply_command_to_state(state, info, cwd):
@@ -109,7 +112,7 @@ def _apply_command_to_state(state, info, cwd):
 
 def handle_stop(payload, config):
     if payload.get("stop_hook_active"):
-        return
+        return 0
     session_id = str(payload.get("session_id") or "unknown")
     cwd = str(payload.get("cwd") or os.getcwd())
     state = load_state(session_id)
@@ -121,13 +124,9 @@ def handle_stop(payload, config):
         else:
             state["updated_at"] = int(time.time())
             save_state(session_id, state)
-            return
+            return 0
     if not state.get("task_doc"):
-        doc = ""
-        if info.get("command") == "start-task":
-            doc = resolve_task_doc(info.get("command_arg"), cwd)
-        if not doc:
-            doc = latest_task_doc(cwd)
+        doc = latest_task_doc(cwd)
         if doc:
             state["task_doc"] = doc
     doc = state.get("task_doc") or ""
@@ -135,7 +134,7 @@ def handle_stop(payload, config):
     state["updated_at"] = int(time.time())
     if not isinstance(last, int) or last <= 0:
         save_state(session_id, state)
-        return
+        return 0
     prev_max = state.get("max_seen_tokens") or 0
     # Same-session context reset (e.g. CLI /clear): token count collapses.
     if not state.get("compacted_pending") and prev_max > 0 and last < prev_max * 0.5:
@@ -143,12 +142,12 @@ def handle_stop(payload, config):
         state["max_seen_tokens"] = last
         prev_max = last
     if state.get("compacted_pending"):
-        emit_stop_reminder(build_compacted_message(doc))
+        message = build_compacted_message(doc)
         state["compacted_pending"] = False
         state["warned"] = True
         state["max_seen_tokens"] = max(prev_max, last)
         save_state(session_id, state)
-        return
+        return emit_stop_reminder(message)
     if not state.get("warned"):
         model = payload.get("model")
         limit = get_model_limit(model, config)
@@ -157,10 +156,14 @@ def handle_stop(payload, config):
             buffer_ratio = float(config.get("warn_buffer_ratio") or 0.85)
             warn_at = limit * ratio * buffer_ratio
             if last >= warn_at:
-                emit_stop_reminder(build_warn_message(last, limit, ratio, buffer_ratio, doc))
+                message = build_warn_message(last, limit, ratio, buffer_ratio, doc)
                 state["warned"] = True
+                state["max_seen_tokens"] = max(prev_max, last)
+                save_state(session_id, state)
+                return emit_stop_reminder(message)
     state["max_seen_tokens"] = max(prev_max, last)
     save_state(session_id, state)
+    return 0
 
 
 def handle_precompact(payload, config):
@@ -194,6 +197,7 @@ def handle_precompact(payload, config):
 
 
 def main():
+    event = ""
     try:
         raw = sys.stdin.read()
         payload = json.loads(raw) if raw and raw.strip() else {}
@@ -212,11 +216,10 @@ def main():
             return 0
         prune_states()
         if event == "Stop":
-            handle_stop(payload, config)
-        else:
-            handle_precompact(payload, config)
-    except Exception:
-        pass
+            return handle_stop(payload, config)
+        handle_precompact(payload, config)
+    except Exception as exc:
+        debug_log("hook error (%s): %r" % (event or "unknown", exc))
     return 0
 
 

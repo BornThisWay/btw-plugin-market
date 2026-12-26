@@ -1,7 +1,7 @@
 ---
 name: end-task
 description: 跨会话任务交接的“结束任务”技能。仅在用户显式执行 `/end-task` 时使用，禁止根据对话内容自动触发。把本次会话的主要内容总结回写到本会话开始任务时的那份 task.md（合并更新固定模块、追加会话日志、登记 outputs 产出），完成后提示新开窗口或新建对话后用 /start-task 继续。
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion
 disable-model-invocation: true
 ---
 
@@ -16,9 +16,9 @@ disable-model-invocation: true
 1. **用户显式传入参数**：
    - 目录 → 取 `<目录>/task.md`；
    - 文件路径 → 直接使用；
-   - 任务名 → 在 `Docs/*/task.md` 中模糊匹配（目录名或 frontmatter `task` 字段），多个匹配时用 ask_followup_question 选择。
+   - 任务名 → 在 `Docs/*/task.md` 中模糊匹配（目录名或 frontmatter `task` 字段），多个匹配时用 AskUserQuestion 选择。
 2. **未传参 → 本会话 `/start-task` 的那份文档**：从对话历史中 `/start-task` 的参数及其输出的「当前任务文档：...」行确定路径。
-3. **会话内无法确定**（如新建对话后未重新 start、上下文丢失路径）→ 扫描 `Docs/*/task.md`，取 frontmatter `updated` 最新者；多个候选难以判断时用 ask_followup_question 让用户选择。
+3. **会话内无法确定**（如新建对话后未重新 start、上下文丢失路径）→ 扫描 `Docs/*/task.md`，取 frontmatter `updated` 最新者；多个候选难以判断时用 AskUserQuestion 让用户选择。
 4. **找不到任何任务文档** → 告知用户先执行 `/start-task`，结束本次流程。
 
 读取目标 `task.md` 全文，并确认任务目录（`task.md` 所在目录）。

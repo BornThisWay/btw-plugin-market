@@ -1,7 +1,7 @@
 ---
 name: start-task
 description: 跨会话任务交接的“开始任务”技能。仅在用户显式执行 `/start-task` 时使用，禁止根据对话内容自动触发。无参数时在工程 Docs/ 下新建任务目录与自包含交接文档 task.md；传入任务目录、task.md 路径或任务名时读取已有 task.md 恢复上下文并输出任务简报，复用同一文档继续任务。
-allowed-tools: Read, Write, Edit, Glob, Grep
+allowed-tools: Read, Write, Edit, Glob, Grep, AskUserQuestion
 disable-model-invocation: true
 ---
 
@@ -18,15 +18,15 @@ disable-model-invocation: true
 3. **参数是已存在的 `task.md` 文件路径** → 恢复该文档。
 4. **参数是任务名/描述文本** → 先按任务名模糊匹配 `Docs/*/task.md`（目录名或 frontmatter `task` 字段包含该文本，忽略大小写）：
    - 唯一匹配 → 恢复该文档；
-   - 多个匹配 → 用 ask_followup_question 让用户选择；
+   - 多个匹配 → 用 AskUserQuestion 让用户选择；
    - 无匹配 → 按“新建任务”处理，把该文本作为任务名。
-5. 无法判断参数含义时，按上述规则尝试；仍不确定则用 ask_followup_question 询问用户。
+5. 无法判断参数含义时，按上述规则尝试；仍不确定则用 AskUserQuestion 询问用户。
 
 ## 新建任务
 
 1. 确定任务名：
    - 参数中已有任务名/描述则使用；
-   - 无参数时用 ask_followup_question 询问任务名和一句话目标；若当前对话已明确任务，可自行归纳任务名并向用户确认。
+   - 无参数时用 AskUserQuestion 询问任务名和一句话目标；若当前对话已明确任务，可自行归纳任务名并向用户确认。
 2. 生成目录名：`Docs/<YYYY-MM-DD>-<任务名slug>/`：
    - 日期取当前日期 `YYYY-MM-DD`；
    - 任务名去掉首尾空白，把空白与文件系统非法字符 `/ \ : * ? " < > |` 替换为 `-`，连续 `-` 合并为一个，去掉首尾 `-`；中文保留；
