@@ -1,0 +1,10 @@
+{
+  "name": "acceptance-criteria",
+  "description": "把“许愿式”需求转成准确、专业、可验证的验收标准，按任务类型给出验收指标、优先级与判定方式",
+  "author": {
+    "name": "BornThisWay"
+  },
+  "license": "MIT",
+  "keywords": ["acceptance", "criteria", "requirements", "quality", "skill"],
+  "skills": "./skills"
+}

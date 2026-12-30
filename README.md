@@ -8,6 +8,7 @@
 |------|------|
 | [session-handoff](./plugins/session-handoff) | 跨会话任务交接：`/start-task` 与 `/end-task` 沉淀任务文档，临近上下文压缩前由 hooks 主动提醒收尾 |
 | [hello-plugin](./plugins/hello-plugin) | 示例插件模板：包含技能、斜杠命令、规则，可作为新建插件的起点 |
+| [acceptance-criteria](./plugins/acceptance-criteria) | 验收标准制定：把“许愿式”需求转成按任务类型定制、可判定的验收指标与自检清单 |
 
 ## 快速开始
 
@@ -26,6 +27,7 @@
 # 安装插件
 /plugin install session-handoff@btw-plugin-market
 /plugin install hello-plugin@btw-plugin-market
+/plugin install acceptance-criteria@btw-plugin-market
 ```
 
 ```bash
@@ -85,6 +87,15 @@ Docs/2026-12-24-<任务名>/
 - 可选配置 `~/.codebuddy/session-handoff/config.json`：`disabled`、`warn_buffer_ratio`（默认 0.85）、`default_compact_ratio`（默认 0.5）、`context_window_overrides`（按模型覆盖 `maxInputTokens`）、`default_context_window`（未识别模型时的兜底窗口）；运行状态保存在 `~/.codebuddy/session-handoff/`。设置环境变量 `CODEBUDDY_SESSION_HANDOFF_DEBUG=1` 可将异常写入同目录 `debug.log`。
 - 生效方式：插件安装/更新后需 `/plugin marketplace update btw-plugin-market` 或卸载重装插件。Windows 下 hooks 在 Git Bash 中执行，需保证 `python3` 可用。
 
+### acceptance-criteria（许愿式任务验收指标）
+
+面向“用户只提要求、AI 交付最终结果”的许愿式协作：只聚焦最终结果的验收指标，不规定执行过程，帮助用户确定验收指标是否精确、专业、全面。
+
+- 技能 `/acceptance-criteria`（可自动触发）：判断任务类型与最终交付结果，按 `reference.md` 选取该任务类型的专业指标，生成验收指标表（维度、指标、精确可判定的达标标准、P0/P1/P2 优先级、判定方式）；
+- 支持接收用户已有指标：逐条诊断模糊、不可测、缺项、冲突问题，输出「原指标 → 问题 → 修订后指标」的修订结果；
+- 覆盖文档/报告、代码/软件、数据分析、设计/PPT、文案/翻译、调研/策略、图像/视频、表格交付等任务类型，并提供模糊词（“专业”“完整”“美观”等）改写为可判定标准的指南；
+- 只输出结果相关的验收指标、判定规则与必要假设。
+
 ### hello-plugin（示例插件模板）
 
 新建插件时可复制本目录作为起点，包含：
@@ -112,11 +123,17 @@ btw-plugin-market/
 │   │   │   └── hello.md          # 斜杠命令 /hello
 │   │   └── rules/
 │   │       └── example-rule.md   # 规则
-│   └── session-handoff/
+│   ├── session-handoff/
+│   │   ├── .codebuddy-plugin/plugin.json
+│   │   ├── skills/{start-task,end-task}/SKILL.md
+│   │   ├── hooks/{hooks.json,session_watch.py,session_watch_*.py}
+│   │   └── assets/task-doc-template.md
+│   └── acceptance-criteria/
 │       ├── .codebuddy-plugin/plugin.json
-│       ├── skills/{start-task,end-task}/SKILL.md
-│       ├── hooks/{hooks.json,session_watch.py,session_watch_*.py}
-│       └── assets/task-doc-template.md
+│       └── skills/acceptance-criteria/
+│           ├── SKILL.md
+│           ├── reference.md
+│           └── templates/acceptance-template.md
 ├── tests/test_session_watch.py        # hooks 与清单一致性测试
 ├── .github/workflows/validate.yml     # JSON、py_compile、单测 CI
 └── README.md

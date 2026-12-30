@@ -17,6 +17,12 @@
       "source": "./plugins/session-handoff",
       "description": "跨会话任务交接：/start-task 与 /end-task 沉淀任务文档，临近上下文压缩前由 hooks 主动提醒收尾",
       "version": "0.1.1"
+    },
+    {
+      "name": "acceptance-criteria",
+      "source": "./plugins/acceptance-criteria",
+      "description": "把“许愿式”需求转成准确、专业、可验证的验收标准，按任务类型给出验收指标、优先级与判定方式",
+      "version": "0.1.0"
     }
   ]
 }
